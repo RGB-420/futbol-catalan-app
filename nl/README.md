@@ -354,3 +354,231 @@ sql_validator.py
 - Todo SQL generado debe pasar por una **capa defensiva**
 
 Este enfoque convierte un sistema **NL2SQL** en un sistema **robusto y reutilizable**, no en una simple demo con LLM.
+
+---
+
+## 7️⃣ Reglas avanzadas de SQL soportadas
+
+Esta capa implementa un **subconjunto estricto y controlado de SQL**, diseñado específicamente para **NL2SQL seguro**.
+
+---
+
+### 🚫 `SELECT *` bloqueado
+
+Se rechaza cualquier consulta que contenga `SELECT *`.
+
+El modelo debe **especificar explícitamente las columnas**.
+
+**Motivos:**
+
+- Evita ambigüedad
+- Facilita validación semántica
+- Reduce riesgo de fugas de datos
+- Obliga al modelo a razonar sobre el esquema
+
+---
+
+### 📊 Agregaciones soportadas
+
+Se soportan explícitamente las siguientes funciones:
+
+- `COUNT(*)`
+- `COUNT(columna)`
+- `SUM(columna)`
+- `AVG(columna)`
+- `MIN(columna)`
+- `MAX(columna)`
+
+Se permiten **agregaciones puras (sin `GROUP BY`)**.
+
+Consultas válidas:
+
+```sql
+SELECT COUNT(*) FROM Partidos;
+SELECT SUM(Partidos.GolesLocal) FROM Partidos;
+```
+
+**Regla aplicada:**
+
+- Si el `SELECT` contiene **solo funciones agregadas**, `GROUP BY` **NO es obligatorio**.
+
+---
+
+### 📐 Reglas completas de `GROUP BY`
+
+Se aplican las reglas SQL estándar:
+
+- Si hay columnas **no agregadas** en el `SELECT`, **deben aparecer en `GROUP BY`**
+- Si hay agregaciones + columnas libres **sin `GROUP BY`** → ❌ consulta inválida
+- Si el `GROUP BY` es incompleto → ❌ consulta inválida
+
+Ejemplo inválido:
+
+```sql
+SELECT Equipos.idEquipo, Partidos.GolesLocal, COUNT(*)
+FROM Partidos
+JOIN Equipos ON Partidos.idEquipoLocal = Equipos.idEquipo
+GROUP BY Equipos.idEquipo;
+```
+
+---
+
+### 🔤 Consistencia estricta de aliases
+
+Si una tabla tiene alias en la consulta:
+
+```sql
+FROM Equipos e
+```
+
+👉 **Debe usarse el alias en TODAS las referencias** (`SELECT`, `GROUP BY`, `JOIN`, etc.).
+
+Ejemplo inválido:
+
+```sql
+GROUP BY Equipos.idEquipo;
+```
+
+Ejemplo válido:
+
+```sql
+GROUP BY e.idEquipo;
+```
+
+**Motivos:**
+
+- Evita ambigüedad en queries complejas
+- Facilita generación consistente por parte del LLM
+- Reduce errores en self-joins y múltiples joins
+
+---
+
+### 🚫 Subqueries bloqueadas (v1)
+
+Se bloquea cualquier consulta que contenga `SELECT` anidados:
+
+- `IN (SELECT …)`
+- `EXISTS (SELECT …)`
+- Subqueries en `FROM`
+- Subqueries correladas
+
+Ejemplo bloqueado:
+
+```sql
+SELECT *
+FROM Partidos
+WHERE idEquipo IN (
+    SELECT idEquipo FROM Equipos
+);
+```
+
+**Motivos:**
+
+- Complejidad semántica elevada
+- Difícil validación estática
+- Los `JOIN`s cubren el **90% de los casos iniciales**
+
+---
+
+## 8️⃣ `orchestrator.py` – Orquestación del flujo NL2SQL
+
+### 🛠️ Qué hace
+
+Define el **flujo oficial** del sistema NL2SQL, coordinando:
+
+- Construcción del prompt
+- Llamada al modelo (placeholder)
+- Validación del SQL generado
+
+Esta función es el **punto de entrada lógico** del sistema.
+
+---
+
+### 🔁 Flujo interno
+
+```text
+Pregunta (lenguaje natural)
+   ↓
+prompt_builder.py
+   ↓
+LLM (placeholder)
+   ↓
+sql_validator.py
+   ↓
+SQL válido o errores estructurados
+```
+
+---
+
+### 🧠 Principios de diseño
+
+- No depende de UI
+- No ejecuta SQL
+- No depende del proveedor de LLM
+
+Facilita:
+
+- Testing
+- Logging
+- Cambios de modelo
+- Evolución del sistema
+
+---
+
+## 🧱 Estructura final de la carpeta `nl/`
+
+```text
+nl/
+├── schema.py
+├── schema_to_text.py
+├── relations.py
+├── relations_to_text.py
+├── prompt_builder.py
+├── sql_validator.py
+├── orchestrator.py
+└── README.md
+```
+
+---
+
+## 🔁 Flujo NL2SQL completo (pre-modelo)
+
+```text
+Usuario
+   ↓
+Pregunta en lenguaje natural
+   ↓
+orchestrator.process_question()
+   ↓
+Prompt NL2SQL
+   ↓
+LLM (mañana)
+   ↓
+SQL generado
+   ↓
+Validación semántica y estructural
+   ↓
+(SQL seguro)
+```
+
+---
+
+## 🚧 Qué **NO** hace aún esta capa
+
+- ❌ No ejecuta SQL
+- ❌ No maneja resultados
+- ❌ No optimiza queries
+- ❌ No soporta subqueries
+- ❌ No soporta `HAVING` ni `GROUP BY` posicional
+
+Todo esto se considera **extensión futura**, no parte del core.
+
+---
+
+## 🧠 Filosofía final de la capa NL2SQL
+
+- El modelo **no es una fuente de verdad**
+- El modelo razona, pero el **sistema verifica**
+- Toda ambigüedad se elimina **antes de ejecutar SQL**
+- La base de datos **siempre está protegida**
+

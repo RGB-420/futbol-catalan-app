@@ -4,7 +4,7 @@ from nl.relations import get_relations
 from nl.relations_to_text import relations_to_text
 
 
-def build_nl2sql_prompt(question: str) -> str:
+def build_prompt(question: str) -> str:
     """
     Construye el prompt completo para un sistema NL2SQL
     a partir de la pregunta del usuario.
@@ -52,4 +52,4 @@ def build_nl2sql_prompt(question: str) -> str:
 
 if __name__ == "__main__":
     test_question = "How many goals did the home team score in each match?"
-    print(build_nl2sql_prompt(test_question))
+    print(build_prompt(test_question))
