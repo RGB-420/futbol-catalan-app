@@ -9,6 +9,9 @@ from nl.relations import get_relations
 
 AGGREGATE_FUNCTIONS = {"COUNT", "SUM", "AVG", "MIN", "MAX"}
 
+def contains_case_when(sql: str) -> bool:
+    return re.search(r"\bCASE\s+WHEN\b", sql, re.IGNORECASE) is not None
+
 def contains_subquery(sql: str) -> bool:
     parsed = sqlparse.parse(sql)[0]
 
@@ -218,29 +221,34 @@ def resolve_column(column: str, aliases: dict) -> tuple:
 
 def extract_columns(sql: str) -> list:
     parsed = sqlparse.parse(sql)[0]
-    columns = []
+    columns = set()
 
-    def recurse(token, inside_function=False):
-        # Si entramos en una función, marcamos el contexto
-        if isinstance(token, Function):
-            for subtoken in token.tokens:
-                recurse(subtoken, inside_function=True)
-            return
-
+    def recurse(token):
+        # Caso: identificador tipo tabla.columna
         if isinstance(token, Identifier):
-            if "." in token.value and not inside_function:
-                columns.append(token.value)
+            value = token.value
+
+            # Eliminar alias si existe (AS xxx)
+            value = re.split(r"\s+AS\s+", value, flags=re.IGNORECASE)[0]
+
+            if "." in value:
+                columns.add(value.strip())
+
+        # Caso: función (COUNT, SUM, etc.)
+        elif isinstance(token, Function):
+            for subtoken in token.tokens:
+                recurse(subtoken)
 
         elif isinstance(token, IdentifierList):
             for identifier in token.get_identifiers():
-                recurse(identifier, inside_function)
+                recurse(identifier)
 
         elif hasattr(token, "tokens"):
             for subtoken in token.tokens:
-                recurse(subtoken, inside_function)
+                recurse(subtoken)
 
     recurse(parsed)
-    return columns
+    return list(columns)
 
 def validate_columns(sql: str, schema: dict) -> list:
     errors = []
@@ -248,7 +256,44 @@ def validate_columns(sql: str, schema: dict) -> list:
     aliases = extract_aliases(sql)
 
     for col in columns:
-        table, column = resolve_column(col, aliases)
+        raw = col.strip()
+
+        # Caso COUNT(*)
+        if raw.upper() == "COUNT(*)":
+            continue
+
+        # Detectar funciones agregadas
+        match = re.match(
+            r"^(COUNT|SUM|AVG|MIN|MAX)\((.+)\)$",
+            raw,
+            re.IGNORECASE
+        )
+
+        if match:
+            inner = match.group(2).strip()
+
+            # Quitar DISTINCT
+            if inner.upper().startswith("DISTINCT"):
+                inner = inner[len("DISTINCT"):].strip()
+
+            # ❌ Bloquear expresiones aritméticas
+            if any(op in inner for op in ["+", "-", "*", "/"]):
+                errors.append(
+                    f"Arithmetic expressions inside aggregate functions are not allowed: `{col}`"
+                )
+                continue
+
+            # Ahora inner DEBE ser tabla.columna
+            raw = inner
+
+        # Validación normal tabla.columna
+        if "." not in raw:
+            errors.append(
+                f"Invalid column reference `{col}`. Only table.column or aggregate functions are allowed."
+            )
+            continue
+
+        table, column = resolve_column(raw, aliases)
 
         if table not in schema:
             errors.append(
@@ -260,6 +305,7 @@ def validate_columns(sql: str, schema: dict) -> list:
             errors.append(
                 f"Unknown column '{column}' in table '{table}' at: `{col}`"
             )
+
 
     return errors
 
@@ -405,6 +451,12 @@ def validate_sql(sql: str) -> dict:
             "errors": ["SELECT * is not allowed. Please specify columns explicitly."]
         }
 
+    if contains_case_when(sql):
+        return {
+            "valid": False,
+            "errors": ["CASE WHEN expressions are not allowed in this version."]
+        }
+
     if contains_subquery(sql):
         return {
             "valid": False,
@@ -430,28 +482,58 @@ def validate_sql(sql: str) -> dict:
     return result
 
 if __name__ == "__main__":
-    sql_alias_ok = """
+
+    tests = {
+        # ✅ Agregados válidos
+        "count_star_ok": """
+SELECT COUNT(*) FROM Partidos;
+        """,
+
+        "count_column_ok": """
+SELECT COUNT(Partidos.idPartido) FROM Partidos;
+        """,
+
+        "count_distinct_ok": """
+SELECT COUNT(DISTINCT Partidos.idPartido) FROM Partidos;
+        """,
+
+        "sum_ok": """
+SELECT SUM(Partidos.GolesLocal) FROM Partidos;
+        """,
+
+        "group_by_ok": """
+SELECT Campos.NombreCampo, COUNT(Partidos.idPartido)
+FROM Partidos
+JOIN Campos ON Partidos.idCampo = Campos.idCampo
+GROUP BY Campos.NombreCampo;
+        """,
+
+        # ❌ Casos que deben fallar
+        "sum_expression_bad": """
+SELECT SUM(GolesLocal + GolesVisitante) FROM Partidos;
+        """,
+
+        "case_when_bad": """
+SELECT CASE WHEN GolesLocal > 0 THEN 1 ELSE 0 END FROM Partidos;
+        """,
+
+        "select_star_bad": """
+SELECT * FROM Partidos;
+        """,
+
+        "invalid_column_bad": """
+SELECT Partidos.GolesCasa FROM Partidos;
+        """,
+
+        "invalid_join_bad": """
 SELECT Partidos.idPartido
 FROM Partidos
-WHERE Partidos.idEquipoLocal IN (
-    SELECT Equipos.idEquipo FROM Equipos
-);
-    """
+JOIN Jugadores ON Partidos.idPartido = Jugadores.idJugador;
+        """,
+    }
 
-    sql_alias_bad = """
-SELECT Partidos.idPartido
-FROM Partidos p
-WHERE EXISTS (
-    SELECT 1 FROM Eventos e WHERE e.idPartido = p.idPartido
-);
-    """
-
-    sql_alias_bad_2 = """
-SELECT Partidos.idPartido
-FROM Partidos
-JOIN Equipos ON Partidos.idEquipoLocal = Equipos.idEquipo;
-    """
-
-    print(validate_sql(sql_alias_ok))
-    print(validate_sql(sql_alias_bad))
-    print(validate_sql(sql_alias_bad_2))
+    for name, sql in tests.items():
+        print(f"\n=== TEST: {name} ===")
+        print(sql.strip())
+        result = validate_sql(sql)
+        print(result)

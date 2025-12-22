@@ -7,6 +7,7 @@ from transformers import AutoTokenizer, AutoModelForCausalLM
 
 from nl.prompt_builder import build_prompt
 from nl.sql_validator import validate_sql
+from nl.logger import log_interaction
 
 load_dotenv()
 
@@ -41,17 +42,55 @@ def process_question(question: str) -> dict:
     # Validar SQL
     validation = validate_sql(sql)
 
+    # ❌ Caso error
     if not validation["valid"]:
+        log_interaction(
+            question=question,
+            sql=sql,
+            status="error",
+            errors=validation["errors"],
+            model="gpt-4.1-nano"
+        )
+
         return {
             "status": "error",
             "errors": validation["errors"],
             "sql": sql
         }
 
+    log_interaction(
+        question=question,
+        sql=sql,
+        status="ok",
+        errors=[],
+        model="gpt-4.1-nano"
+    )
+
     return {
         "status": "ok",
         "sql": sql
     }
 
-result = process_question("How many matches were played?")
-print(result)
+questions = [
+    "How many matches were played?",
+    "How many matches did each team play?",
+    "List all matches played in 2023",
+    "Total goals scored by home teams",
+    "Matches played in Barcelona",
+    "Top 5 teams by goals scored",
+    "How many matches were refereed by each referee?",
+    "Matches played on each field",
+    "Goals scored by each team as home team",
+    "How many matches ended in a draw?"
+]
+
+for i, question in enumerate(questions, start=1):
+    print(f"\n[{i}] Question: {question}")
+
+    result = process_question(question)
+
+    print("Status:", result["status"])
+    print("SQL:", result["sql"])
+
+    if result["status"] == "error":
+        print("Errors:", result["errors"])

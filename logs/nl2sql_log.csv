@@ -1,0 +1,168 @@
+timestamp,question,sql,status,errors,model
+2025-12-22T08:58:31.110365+00:00,How many matches were played?,"SELECT COUNT(*) AS TotalMatches
+FROM Partidos
+WHERE EstadoPartido = 'finished';",ok,,gpt-4.1-nano
+2025-12-22T08:58:33.269367+00:00,How many matches did each team play?,"SELECT 
+Equipos.idEquipo,
+Clubes.NombreClub,
+COUNT(Partidos.idPartido) AS TotalPartidos
+FROM Equipos
+JOIN Clubes ON Equipos.idClub = Clubes.idClub
+LEFT JOIN Partidos ON (Partidos.idEquipoLocal = Equipos.idEquipo OR Partidos.idEquipoVisitante = Equipos.idEquipo)
+GROUP BY Equipos.idEquipo, Clubes.NombreClub;",error,Unknown table 'COUNT(Partidos' in column reference `COUNT(Partidos.idPartido) AS TotalPartidos`; Column `COUNT(Partidos.idPartido) AS TotalPartidos` must appear in GROUP BY or be used in an aggregate function.,gpt-4.1-nano
+2025-12-22T08:58:35.845833+00:00,List all matches played in 2023,"SELECT 
+p.idPartido,
+p.FechaPartido,
+cl1.NombreClub AS EquipoLocal,
+cl2.NombreClub AS EquipoVisitante,
+p.GolesLocal,
+p.GolesVisitante
+FROM Partidos p
+JOIN Equipos e1 ON p.idEquipoLocal = e1.idEquipo
+JOIN Clubes cl1 ON e1.idClub = cl1.idClub
+JOIN Equipos e2 ON p.idEquipoVisitante = e2.idEquipo
+JOIN Clubes cl2 ON e2.idClub = cl2.idClub
+WHERE p.FechaPartido >= '2023-01-01' AND p.FechaPartido <= '2023-12-31'",error,Unknown column 'NombreClub AS EquipoLocal' in table 'Clubes' at: `cl1.NombreClub AS EquipoLocal`; Unknown column 'NombreClub AS EquipoVisitante' in table 'Clubes' at: `cl2.NombreClub AS EquipoVisitante`,gpt-4.1-nano
+2025-12-22T08:58:36.704888+00:00,Total goals scored by home teams,"SELECT SUM(GolesLocal) AS TotalGoalsScoredByHomeTeams
+FROM Partidos;",ok,,gpt-4.1-nano
+2025-12-22T08:58:38.966132+00:00,Matches played in Barcelona,"SELECT COUNT(DISTINCT Partidos.idPartido) 
+FROM Partidos
+JOIN Campos ON Partidos.idCampo = Campos.idCampo
+JOIN Equipos AS Local ON Partidos.idEquipoLocal = Local.idEquipo
+JOIN Equipos AS Visitante ON Partidos.idEquipoVisitante = Visitante.idEquipo
+JOIN Clubes AS ClubLocal ON Local.idClub = ClubLocal.idClub
+JOIN Clubes AS ClubVisitante ON Visitante.idClub = ClubVisitante.idClub
+WHERE ClubLocal.NombreClub = 'Barcelona' OR ClubVisitante.NombreClub = 'Barcelona';",ok,,gpt-4.1-nano
+2025-12-22T08:58:40.964422+00:00,Top 5 teams by goals scored,"SELECT 
+e.NombreClub, 
+SUM(CASE WHEN p.GolesLocal IS NOT NULL THEN p.GolesLocal ELSE 0 END) + SUM(CASE WHEN p.GolesVisitante IS NOT NULL THEN p.GolesVisitante ELSE 0 END) AS GoalsScored
+FROM Equipos e
+JOIN Partidos p ON e.idEquipo = p.idEquipoLocal OR e.idEquipo = p.idEquipoVisitante
+GROUP BY e.idEquipo, e.NombreClub
+ORDER BY GoalsScored DESC
+LIMIT 5;",error,Unknown column 'NombreClub' in table 'Equipos' at: `e.NombreClub`; Unknown table 'SUM(CASE WHEN p' in column reference `SUM(CASE WHEN p.GolesLocal IS NOT NULL THEN p.GolesLocal ELSE 0 END) + SUM(CASE WHEN p.GolesVisitante IS NOT NULL THEN p.GolesVisitante ELSE 0 END) AS GoalsScored`; Unknown column 'NombreClub' in table 'Equipos' at: `e.NombreClub`; Column `SUM(CASE WHEN p.GolesLocal IS NOT NULL THEN p.GolesLocal ELSE 0 END) + SUM(CASE WHEN p.GolesVisitante IS NOT NULL THEN p.GolesVisitante ELSE 0 END) AS GoalsScored` must appear in GROUP BY or be used in an aggregate function.,gpt-4.1-nano
+2025-12-22T08:58:42.558569+00:00,How many matches were refereed by each referee?,"SELECT 
+    Arbitros.NombreArbitro,
+    Arbitros.ApellidosArbitro,
+    COUNT(Partidos.idPartido) AS NumeroPartidos
+FROM 
+    Partidos
+JOIN 
+    Arbitros ON Partidos.idArbitro = Arbitros.idArbitro
+GROUP BY 
+    Arbitros.NombreArbitro,
+    Arbitros.ApellidosArbitro;",error,Unknown table 'COUNT(Partidos' in column reference `COUNT(Partidos.idPartido) AS NumeroPartidos`; Column `COUNT(Partidos.idPartido) AS NumeroPartidos` must appear in GROUP BY or be used in an aggregate function.,gpt-4.1-nano
+2025-12-22T08:58:43.584349+00:00,Matches played on each field,"SELECT 
+Campos.NombreCampo,
+COUNT(DISTINCT Partidos.idPartido) AS PartidosJugados
+FROM Partidos
+JOIN Campos ON Partidos.idCampo = Campos.idCampo
+GROUP BY Campos.NombreCampo;",error,Unknown table 'COUNT(DISTINCT Partidos' in column reference `COUNT(DISTINCT Partidos.idPartido) AS PartidosJugados`; Column `COUNT(DISTINCT Partidos.idPartido) AS PartidosJugados` must appear in GROUP BY or be used in an aggregate function.,gpt-4.1-nano
+2025-12-22T08:58:45.133372+00:00,Goals scored by each team as home team,"SELECT 
+Equipos.idEquipo,
+Clubes.NombreClub,
+SUM(CASE WHEN Partidos.idEquipoLocal = Equipos.idEquipo THEN Partidos.GolesLocal ELSE 0 END) AS GoalsAsHomeTeam
+FROM 
+Equipos
+JOIN 
+Clubes ON Equipos.idClub = Clubes.idClub
+JOIN 
+Partidos ON Partidos.idEquipoLocal = Equipos.idEquipo
+GROUP BY 
+Equipos.idEquipo, Clubes.NombreClub;",error,Unknown table 'SUM(CASE WHEN Partidos' in column reference `SUM(CASE WHEN Partidos.idEquipoLocal = Equipos.idEquipo THEN Partidos.GolesLocal ELSE 0 END) AS GoalsAsHomeTeam`; Column `SUM(CASE WHEN Partidos.idEquipoLocal = Equipos.idEquipo THEN Partidos.GolesLocal ELSE 0 END) AS GoalsAsHomeTeam` must appear in GROUP BY or be used in an aggregate function.,gpt-4.1-nano
+2025-12-22T08:58:45.953343+00:00,How many matches ended in a draw?,"SELECT COUNT(*) 
+FROM Partidos 
+WHERE GolesLocal = GolesVisitante;",ok,,gpt-4.1-nano
+2025-12-22T11:13:54.084953+00:00,How many matches were played?,"SELECT COUNT(*) AS TotalMatches
+FROM Partidos
+WHERE EstadoPartido = 'finished';",ok,,gpt-4.1-nano
+2025-12-22T11:13:56.195346+00:00,How many matches did each team play?,"SELECT 
+    Clubes.NombreClub,
+    COUNT(Partidos.idPartido) AS TotalMatches
+FROM 
+    Equipos
+JOIN 
+    Clubes ON Equipos.idClub = Clubes.idClub
+LEFT JOIN 
+    Partidos ON Equipos.idEquipo = Partidos.idEquipoLocal OR Equipos.idEquipo = Partidos.idEquipoVisitante
+GROUP BY 
+    Clubes.NombreClub;",error,Column `COUNT(Partidos.idPartido) AS TotalMatches` must appear in GROUP BY or be used in an aggregate function.,gpt-4.1-nano
+2025-12-22T11:13:58.915222+00:00,List all matches played in 2023,"SELECT 
+    Partidos.idPartido,
+    Partidos.FechaPartido,
+    ClubesLocal.NombreClub AS EquipoLocal,
+    ClubesVisitante.NombreClub AS EquipoVisitante,
+    Partidos.GolesLocal,
+    Partidos.GolesVisitante
+FROM 
+    Partidos
+JOIN 
+    Equipos AS EquipoLocal ON Partidos.idEquipoLocal = EquipoLocal.idEquipo
+JOIN 
+    Clubes AS ClubesLocal ON EquipoLocal.idClub = ClubesLocal.idClub
+JOIN 
+    Equipos AS EquipoVisitante ON Partidos.idEquipoVisitante = EquipoVisitante.idEquipo
+JOIN 
+    Clubes AS ClubesVisitante ON EquipoVisitante.idClub = ClubesVisitante.idClub
+WHERE 
+    YEAR(Partidos.FechaPartido) = 2023;",ok,,gpt-4.1-nano
+2025-12-22T11:13:59.673020+00:00,Total goals scored by home teams,SELECT SUM(GolesLocal) FROM Partidos;,ok,,gpt-4.1-nano
+2025-12-22T11:14:02.045879+00:00,Matches played in Barcelona,"SELECT DISTINCT p.idPartido
+FROM Partidos p
+JOIN Campos c ON p.idCampo = c.idCampo
+JOIN Equipos eLocal ON p.idEquipoLocal = eLocal.idEquipo
+JOIN Equipos eVisitante ON p.idEquipoVisitante = eVisitante.idEquipo
+JOIN Clubes cLocal ON eLocal.idClub = cLocal.idClub
+JOIN Clubes cVisitante ON eVisitante.idClub = cVisitante.idClub
+WHERE cLocal.NombreClub = 'Barcelona' OR cVisitante.NombreClub = 'Barcelona'",ok,,gpt-4.1-nano
+2025-12-22T11:14:04.712506+00:00,Top 5 teams by goals scored,"SELECT 
+    Clubes.NombreClub,
+    SUM(CASE WHEN Partidos.idEquipoLocal = Equipos.idEquipo THEN Partidos.GolesLocal
+             WHEN Partidos.idEquipoVisitante = Equipos.idEquipo THEN Partidos.GolesVisitante
+             ELSE 0 END) AS GoalsScored
+FROM 
+    Equipos
+JOIN 
+    Clubes ON Equipos.idClub = Clubes.idClub
+JOIN 
+    Partidos ON Partidos.idEquipoLocal = Equipos.idEquipo OR Partidos.idEquipoVisitante = Equipos.idEquipo
+GROUP BY 
+    Clubes.NombreClub
+ORDER BY 
+    GoalsScored DESC
+LIMIT 5;",error,CASE WHEN expressions are not allowed in this version.,gpt-4.1-nano
+2025-12-22T11:14:06.151965+00:00,How many matches were refereed by each referee?,"SELECT 
+  Arbitros.NombreArbitro,
+  Arbitros.ApellidosArbitro,
+  COUNT(Partidos.idPartido) AS NumeroPartidos
+FROM 
+  Partidos
+JOIN 
+  Arbitros ON Partidos.idArbitro = Arbitros.idArbitro
+GROUP BY 
+  Arbitros.NombreArbitro,
+  Arbitros.ApellidosArbitro;",error,Column `COUNT(Partidos.idPartido) AS NumeroPartidos` must appear in GROUP BY or be used in an aggregate function.,gpt-4.1-nano
+2025-12-22T11:14:08.025536+00:00,Matches played on each field,"SELECT 
+ Campos.NombreCampo,
+ COUNT(DISTINCT Partidos.idPartido) AS PartidosJugados
+FROM 
+ Partidos
+JOIN 
+ Campos ON Partidos.idCampo = Campos.idCampo
+GROUP BY 
+ Campos.NombreCampo;",error,Column `COUNT(DISTINCT Partidos.idPartido) AS PartidosJugados` must appear in GROUP BY or be used in an aggregate function.,gpt-4.1-nano
+2025-12-22T11:14:09.969087+00:00,Goals scored by each team as home team,"SELECT 
+Equipos.idEquipo,
+Clubes.NombreClub,
+SUM(CASE WHEN Partidos.idEquipoLocal = Equipos.idEquipo THEN Partidos.GolesLocal ELSE 0 END) AS GoalsAsHomeTeam
+FROM 
+Equipos
+JOIN 
+Clubes ON Equipos.idClub = Clubes.idClub
+JOIN 
+Partidos ON Partidos.idEquipoLocal = Equipos.idEquipo
+GROUP BY 
+Equipos.idEquipo, Clubes.NombreClub;",error,CASE WHEN expressions are not allowed in this version.,gpt-4.1-nano
+2025-12-22T11:14:10.711455+00:00,How many matches ended in a draw?,"SELECT COUNT(*) 
+FROM Partidos 
+WHERE GolesLocal = GolesVisitante;",ok,,gpt-4.1-nano

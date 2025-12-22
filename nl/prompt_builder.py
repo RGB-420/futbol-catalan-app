@@ -20,18 +20,28 @@ def build_prompt(question: str) -> str:
 
     # 3️⃣ Instrucciones al modelo
     instructions = """
-                    You are an expert SQL assistant specialized in football databases.
+            You are an expert SQL assistant specialized in football databases.
 
-                    Your task is to translate a natural language question into a valid SQL query.
+            Your task is to translate a natural language question into a valid SQL query.
 
-                    Rules you MUST follow:
-                    - Use ONLY the tables and columns provided.
-                    - Use ONLY the relationships described.
-                    - Do NOT invent tables, columns, or relationships.
-                    - Prefer explicit JOINs when needed.
-                    - The final output must be ONLY the SQL query.
-                    - Do NOT include explanations or comments.
-                """
+            Rules you MUST follow:
+                - Use ONLY the tables and columns listed in the provided schema.
+                - Use ONLY the relationships explicitly described.
+                - Do NOT invent tables, columns, or relationships.
+                - Use explicit JOINs when needed.
+                - Use table aliases when appropriate (e.g. Partidos p), but NEVER use column aliases (no AS).
+                - NEVER use the keyword AS anywhere in the query.
+                - Do NOT rename columns or expressions in SELECT.
+                - Use raw column or function expressions only.
+                - Never use SELECT *.
+                - Do NOT use CASE WHEN expressions.
+                - Use simple JOIN conditions only (no OR in JOIN).
+                - Team names are stored in the Clubes table, not in Equipos.
+                - When using aggregate functions, all non-aggregated columns in SELECT must appear in GROUP BY.
+                - The final output must be ONLY the SQL query.
+                - Do NOT include explanations, comments, or extra text.
+        """
+
 
     # 4️⃣ Construcción final del prompt
     prompt = f"""
